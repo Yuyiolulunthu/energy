@@ -1,0 +1,11 @@
+vllm>=0.6.3
+zeus-ml>=0.10
+nvidia-ml-py>=12.560
+transformers>=4.51
+datasets>=3.0
+torch>=2.4
+numpy
+pandas
+pyarrow
+matplotlib
+scipy
