@@ -15,16 +15,25 @@ def _level_int(s):
     return int(m.group(1)) if m else None
 
 
-def load_math(seed=0, per_level=50, levels=LEVELS, split="test"):
-    # 5000-problem test set; subsample a balanced, subject-spread slice per level
-    # so the difficulty axis is balanced and compute stays sane.
-    ds = load_dataset(MATH_DS, split=split)
+def load_math(seed=0, per_level=50, levels=LEVELS, split=None):
+    # The qwedsacf re-host the official repo points to ships a SINGLE `train`
+    # split with all 12,500 problems (no `test` split), and a few items have an
+    # unlabelled level ("?") that we drop. Pick whatever split exists.
+    # NOTE this means train+test are pooled; if you need the canonical 5k test
+    # set only, switch MATH_DS to a mirror that keeps the split (e.g. the
+    # per-subject EleutherAI/hendrycks_math configs, or HuggingFaceH4/MATH-500).
+    ds_all = load_dataset(MATH_DS)
+    if split is None:
+        split = "test" if "test" in ds_all else "train"
+    ds = ds_all[split]
     by_level = {l: [] for l in levels}
     for i, r in enumerate(ds):
         lv = _level_int(r["level"])
-        if lv not in by_level: continue
+        if lv not in by_level:
+            continue                                    # unlabelled level -> drop
         gold = gold_from_solution(r["solution"])
-        if gold is None: continue                       # ungradeable, drop
+        if gold is None:
+            continue                                    # ungradeable -> drop
         by_level[lv].append({"task": "math", "level": lv, "subject": r["type"],
                              "id": f"math-L{lv}-{i}", "question": r["problem"],
                              "gold": gold})
@@ -32,11 +41,13 @@ def load_math(seed=0, per_level=50, levels=LEVELS, split="test"):
     rows = []
     for lv in levels:
         pool = by_level[lv]; rng.shuffle(pool)
-        rows += pool[:per_level]
+        rows += pool[:per_level] if per_level else pool
     return rows
 
 
 def load_gpqa(seed=0, **_):
+    # GATED dataset: accept the terms at huggingface.co/datasets/Idavidrein/gpqa
+    # and set HF_TOKEN (or `huggingface-cli login`) or this raises 401/403.
     ds = load_dataset("Idavidrein/gpqa", "gpqa_diamond", split="train")
     rng = random.Random(seed)
     rows = []
@@ -110,3 +121,27 @@ def score(task, pred, gold):
         try: return int(int(pred) == int(gold))
         except ValueError: return 0
     return int(pred.upper() == gold.upper())
+
+
+def prefetch():
+    # Run once on the login node (has internet) to populate HF_HOME; compute
+    # nodes can then run with HF_HUB_OFFLINE=1 / HF_DATASETS_OFFLINE=1.
+    for name in ("math", "gpqa"):
+        try:
+            rows = load_task(name, per_level=None if name == "math" else None)
+            print(f"[prefetch] {name}: {len(rows)} rows cached")
+        except Exception as e:
+            print(f"[prefetch] {name} FAILED: {type(e).__name__}: {e}")
+
+
+if __name__ == "__main__":
+    # quick "does it load" self-test: python -m em.tasks [math|gpqa|prefetch]
+    import sys, collections
+    arg = sys.argv[1] if len(sys.argv) > 1 else "math"
+    if arg == "prefetch":
+        prefetch(); raise SystemExit
+    rows = load_task(arg)
+    by = collections.Counter(r["level"] for r in rows)
+    print(f"{arg}: {len(rows)} problems, by level: {dict(sorted(by.items()))}")
+    for r in rows[:3]:
+        print(f"  id={r['id']} gold={r['gold']!r} subj={r.get('subject')}")

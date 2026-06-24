@@ -28,6 +28,9 @@ cd "$HOME/energy-memory"
 export HF_HOME=$HOME/.cache/huggingface
 export TRANSFORMERS_CACHE=$HF_HOME
 export TOKENIZERS_PARALLELISM=false
+# GPQA is gated: export HF_TOKEN below or huggingface-cli login on the login node.
+# If compute nodes are offline, prefetch first then uncomment:
+# export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1
 export CUDA_VISIBLE_DEVICES=0
 source .env 2>/dev/null || true
 

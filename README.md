@@ -3,6 +3,25 @@
 Reasoning 模型的 energy-optimal 壓縮配置會偏離 memory-optimal。這份 code 把
 `experimental_design.md` 的 E0–E8 跑出來。
 
+## 資料載入不出來？先跑 self-test
+
+```
+python -m em.tasks math      # 印出每個 level 的題數與幾個 gold，確認 MATH 載入
+python -m em.tasks gpqa      # 確認 GPQA 載入
+python -m em.tasks prefetch  # 在有網路的 login node 把兩個資料集抓進 HF cache
+```
+
+兩個常見原因：
+
+1. **MATH 的 split**：`qwedsacf/competition_math` 鏡像只有一個 `train` split（12,500
+   題，train+test 合併），沒有 `test`。loader 已改成自動挑存在的 split。若要純 test
+   set，換成保留 split 的鏡像（程式碼註解有列）。少數沒標 level 的題會被丟掉。
+2. **GPQA 是 gated**：先到 `huggingface.co/datasets/Idavidrein/gpqa` 接受條款，並
+   `huggingface-cli login` 或設 `HF_TOKEN`，否則 401/403。
+
+**離線節點**：先在 login node `python -m em.tasks prefetch`，compute node 再設
+`export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1` 從 cache 讀。
+
 ## 資料集與難度軸
 
 數學題用 **MATH (Hendrycks et al., NeurIPS 2021)**。它每題帶 `level`（1–5）與
